@@ -1,15 +1,16 @@
 """
 build_paper_html.py
 Converts PAPER_DRAFT.md → paper_preview.html + docs/index.html (GitHub Pages)
-- Full markdown rendering (tables, bold, footnotes)
-- All 32 data figures rendered as interactive Plotly charts (hover, zoom, pan)
-- CONSORT flowchart (fig16) rendered as static PNG (no data to interact with)
-- Plotly JS library bundled directly into HTML — no CDN dependency, works offline
+- Markdown rendering for what the paper uses (headings, tables, lists, bold,
+  italics, inline code, footnotes), with HTML special characters escaped
+- Figures are static PNGs. docs/index.html links to copies in docs/figures/
+  (lazy-loaded, so the page opens fast); paper_preview.html links to charts/.
+- Each figure's alt text is the caption title from the Figure Index.
 """
 
 import re
-import base64
 import os
+import shutil
 
 PROJECT = os.path.dirname(os.path.abspath(__file__))
 MD_PATH  = os.path.join(PROJECT, 'PAPER_DRAFT.md')
@@ -18,7 +19,7 @@ CHARTS   = os.path.join(PROJECT, 'charts')
 
 # Map paper figure numbers to PNG filenames on disk.
 # Paper restructured 2026-04-10: figures renumbered.
-# Main body: Figures 1-15.  Appendix A: Figures A1-A18.
+# Main body: Figures 1-16.  Appendix A: Figures A1-A15, A17-A18.
 # File names on disk are UNCHANGED — only the paper reference numbers changed.
 FIGURE_MAP = {
     # ── Main body figures (1–15) ──
@@ -54,53 +55,39 @@ FIGURE_MAP = {
     'A13': 'fig15b_all_groups_le_box.png',           # was Fig 15b
     'A14': 'fig13_birth_year_distribution.png',      # was Fig 13
     'A15': 'fig20_two_group_conservative.png',       # was Fig 20
-    # A16 removed — promoted to main body as Figure 16
+    # A16 removed — promoted to main body as Figure 16. A17/A18 keep their
+    # numbers because the chart images themselves are titled A17 and A18.
     'A17': 'fig27_sensitivity_summary.png',          # was Fig 27
-    'A18': 'fig28b_schoenfeld_smooth.png',           # was Fig 28b
+    'A18': 'fig28b_schoenfeld_smooth.png',           # was Fig 28b (hazard by decade of life; despite the filename, not a residual plot)
     # fig29/29b/29c retracted — wave disaggregation classifier unreliable (§8.7)
 }
 
-def img_b64(filename):
-    path = os.path.join(CHARTS, filename)
-    if not os.path.exists(path):
-        return None
-    with open(path, 'rb') as f:
-        data = base64.b64encode(f.read()).decode('ascii')
-    return f'data:image/png;base64,{data}'
+DOCS_DIR = os.path.join(os.path.dirname(PROJECT), 'docs')
+DOCS_FIG_DIR = os.path.join(DOCS_DIR, 'figures')
 
-def load_interactive(fig_num):
-    """Load the Plotly HTML div for a figure, using FIGURE_MAP to find the file.
-    Strips embedded <script> tags that load Plotly CDN — the main page loads it once."""
-    if fig_num not in FIGURE_MAP:
-        return None
-    # Derive interactive filename from PNG filename:
-    # fig01_primary_le_comparison.png → fig01_interactive.html
-    # fig07b_deported_death_year.png  → fig07b_interactive.html
-    png_name = FIGURE_MAP[fig_num]
-    prefix = png_name.split('_')[0]  # 'fig01', 'fig07b', 'fig15b', etc.
-    path = os.path.join(CHARTS, f'{prefix}_interactive.html')
-    if os.path.exists(path):
-        with open(path, encoding='utf-8') as f:
-            content = f.read()
-        # Strip Plotly CDN script tags — the main page loads Plotly once via its own CDN
-        content = re.sub(r'<script[^>]*src="https://cdn\.plot\.ly/[^"]*"[^>]*></script>\s*', '', content)
-        content = re.sub(r'<script>window\.PlotlyConfig\s*=\s*\{[^}]*\};</script>\s*', '', content)
-        return content
-    return None
-
-# Pre-encode all images (skip missing files gracefully)
-IMAGES = {k: img_b64(fn) for k, fn in FIGURE_MAP.items() if img_b64(fn)}
-
-# Load interactive HTML for ALL figures that have interactive versions
-INTERACTIVE = {k: load_interactive(k) for k in FIGURE_MAP}
-INTERACTIVE = {k: v for k, v in INTERACTIVE.items() if v is not None}
+# Only figures whose PNG exists on disk are embedded.
+IMAGES = {k: fn for k, fn in FIGURE_MAP.items()
+          if os.path.exists(os.path.join(CHARTS, fn))}
+for _k, _fn in FIGURE_MAP.items():
+    if _k not in IMAGES:
+        print(f"WARNING: Figure {_k} file missing: charts/{_fn}")
 
 # ---------------------------------------------------------------------------
 # Minimal markdown → HTML converter (covers everything in this paper)
 # ---------------------------------------------------------------------------
 
+def escape_html(text):
+    return text.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+
+def slugify(text):
+    text = re.sub(r'[*_`]', '', text).lower()
+    text = re.sub(r'[^\w\s-]', '', text)
+    return re.sub(r'[\s_]+', '-', text).strip('-')
+
 def md_inline(text):
-    """Convert inline markdown: bold, italic, code, links."""
+    """Convert inline markdown: bold, italic, code, footnote refs.
+    HTML special characters in the source text are escaped first."""
+    text = escape_html(text)
     # Bold+italic ***
     text = re.sub(r'\*\*\*(.+?)\*\*\*', r'<strong><em>\1</em></strong>', text)
     # Bold **
@@ -113,20 +100,18 @@ def md_inline(text):
     text = re.sub(r'\[\^(\w+)\](?!:)', r'<sup><a href="#fn\1" id="fnref\1">[\1]</a></sup>', text)
     return text
 
-def escape_html(text):
-    return text.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
 
 def parse_table(lines):
     """Convert a markdown table block into HTML."""
     rows = [l.strip() for l in lines if l.strip()]
-    html = ['<table>']
+    html = ['<div class="table-wrap"><table>']
     for i, row in enumerate(rows):
         if re.match(r'^\|[-| :]+\|$', row):
             continue  # separator line
         cells = [c.strip() for c in row.strip('|').split('|')]
         tag = 'th' if i == 0 else 'td'
         html.append('  <tr>' + ''.join(f'<{tag}>{md_inline(c)}</{tag}>' for c in cells) + '</tr>')
-    html.append('</table>')
+    html.append('</table></div>')
     return '\n'.join(html)
 
 def md_to_html(md_text):
@@ -146,6 +131,13 @@ def md_to_html(md_text):
             body_lines.append(line)
 
     lines = body_lines
+
+    # Caption titles from the Figure Index ("**Figure N** — *Title.*") → alt text
+    captions = {}
+    for line in lines:
+        cm = re.match(r'^\*\*Figure\s+(A?\d+[ab]?)\*\*\s*—\s*\*([^*]+)\*', line)
+        if cm:
+            captions[cm.group(1)] = cm.group(2).strip().rstrip('.')
     _embedded_figs = set()  # Track which figures have been embedded to avoid duplicates
     i = 0
     while i < len(lines):
@@ -167,7 +159,8 @@ def md_to_html(md_text):
         if m:
             level = len(m.group(1))
             text  = md_inline(m.group(2))
-            html_parts.append(f'<h{level}>{text}</h{level}>')
+            hid = slugify(m.group(2))
+            html_parts.append(f'<h{level} id="{hid}">{text}</h{level}>')
             i += 1
             continue
 
@@ -215,9 +208,12 @@ def md_to_html(md_text):
             if fig_num in _embedded_figs:
                 continue  # Already embedded — skip duplicate
             elif fig_num in IMAGES:
+                alt = f'Figure {fig_num}'
+                if fig_num in captions:
+                    alt += f': {captions[fig_num]}'
                 html_parts.append(
-                    f'<figure>'
-                    f'<img src="{IMAGES[fig_num]}" alt="Figure {fig_num}">'
+                    f'<figure id="figure-{fig_num.lower()}">'
+                    f'<img src="{{FIGDIR}}/{IMAGES[fig_num]}" alt="{escape_html(alt)}" loading="lazy">'
                     f'</figure>'
                 )
                 _embedded_figs.add(fig_num)
@@ -244,18 +240,13 @@ with open(MD_PATH, encoding='utf-8') as f:
 
 body = md_to_html(md)
 
-# Load Plotly JS library for local embedding (no CDN dependency)
-PLOTLY_JS_PATH = os.path.join(PROJECT, 'plotly.min.js')
-with open(PLOTLY_JS_PATH, encoding='utf-8') as f:
-    PLOTLY_JS = f.read()
-
 HTML = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Life Expectancy of Ukrainian Creative Workers — V3.0</title>
-<script>{PLOTLY_JS}</script>
+<meta name="description" content="Observed age at death among 8,585 Ukrainian creative workers under Soviet occupation: migrants, non-migrants, internal transfers and deportees, using the Encyclopedia of Modern Ukraine.">
 <style>
   body {{
     font-family: 'Georgia', serif;
@@ -312,12 +303,13 @@ HTML = f"""<!DOCTYPE html>
     height: auto;
     border-radius: 4px;
   }}
-  figure.interactive-fig {{
-    padding: 8px;
-    text-align: left;
-  }}
-  figure.interactive-fig .plotly-graph-div {{
-    width: 100% !important;
+  .table-wrap {{ overflow-x: auto; -webkit-overflow-scrolling: touch; }}
+  .table-wrap table {{ min-width: 560px; }}
+  @media (max-width: 600px) {{
+    body {{ margin: 24px auto; padding: 0 14px; font-size: 15px; }}
+    h1 {{ font-size: 1.5em; }}
+    th, td {{ padding: 5px 7px; }}
+    figure {{ padding: 6px; }}
   }}
   hr {{ border: none; border-top: 1px solid #ddd; margin: 2em 0; }}
   sup a {{ color: #a00; text-decoration: none; font-size: 0.8em; }}
@@ -341,15 +333,21 @@ HTML = f"""<!DOCTYPE html>
 </html>
 """
 
+# Local preview sits next to charts/
 with open(OUT_PATH, 'w', encoding='utf-8') as f:
-    f.write(HTML)
+    f.write(HTML.replace('{FIGDIR}/', 'charts/'))
 
-# Also write to docs/index.html for GitHub Pages
-DOCS_PATH = os.path.join(os.path.dirname(PROJECT), 'docs', 'index.html')
-os.makedirs(os.path.dirname(DOCS_PATH), exist_ok=True)
+# GitHub Pages: docs/index.html + docs/figures/*.png
+DOCS_PATH = os.path.join(DOCS_DIR, 'index.html')
+os.makedirs(DOCS_FIG_DIR, exist_ok=True)
+for fn in os.listdir(DOCS_FIG_DIR):           # drop figures no longer used
+    if fn not in IMAGES.values():
+        os.remove(os.path.join(DOCS_FIG_DIR, fn))
+for fn in IMAGES.values():
+    shutil.copy2(os.path.join(CHARTS, fn), os.path.join(DOCS_FIG_DIR, fn))
 with open(DOCS_PATH, 'w', encoding='utf-8') as f:
-    f.write(HTML)
+    f.write(HTML.replace('{FIGDIR}/', 'figures/'))
 
 print(f"Done → {OUT_PATH}")
 print(f"Done → {DOCS_PATH}")
-print(f"Figures embedded: {len(IMAGES)} static PNGs + {len(INTERACTIVE)} interactive Plotly")
+print(f"Figures: {len(IMAGES)} static PNGs (copied to docs/figures/)")

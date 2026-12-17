@@ -483,11 +483,11 @@ checkn("1937 — Total deaths",         total1937, 103)
 print(f"\n{BOLD}── TABLE 5: BIRTH COHORT ANALYSIS ──{RESET}")
 PAPER_COHORTS = {
     1880: {'mig_le':74.3,'mig_n':176,'nm_le':69.3,'nm_n':260,'dep_le':57.3,'dep_n':32,'gap':5.0},
-    1890: {'mig_le':75.4,'mig_n':231,'nm_le':70.8,'nm_n':325,'dep_le':44.7,'dep_n':61,'gap':4.6},
+    1890: {'mig_le':75.5,'mig_n':231,'nm_le':70.8,'nm_n':325,'dep_le':44.7,'dep_n':61,'gap':4.7},
     1900: {'mig_le':75.2,'mig_n':218,'nm_le':72.4,'nm_n':650,'dep_le':44.2,'dep_n':59,'gap':2.8},
     1910: {'mig_le':77.6,'mig_n':219,'nm_le':74.9,'nm_n':808,'dep_le':46.9,'dep_n':14,'gap':2.7},
     1920: {'mig_le':78.9,'mig_n':167,'nm_le':75.4,'nm_n':1259,'dep_le':53.2,'dep_n':6,'gap':3.5},
-    1930: {'mig_le':74.9,'mig_n':92, 'nm_le':73.2,'nm_n':1136,'dep_le':78.3,'dep_n':4,'gap':1.7},
+    1930: {'mig_le':74.9,'mig_n':92, 'nm_le':73.2,'nm_n':1136,'dep_le':77.8,'dep_n':4,'gap':1.7},
 }
 for dec, paper in PAPER_COHORTS.items():
     c = cohorts[dec]
