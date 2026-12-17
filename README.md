@@ -40,13 +40,14 @@ ukraine_v2/
 ├── AI_METHODOLOGY_LOG.md       ← AI usage transparency log (15 phases)
 ├── generate_analysis.py        ← Statistical analysis + all charts
 ├── build_paper_html.py         ← Builds docs/index.html from paper + charts
-├── check_paper_numbers.py      ← Verifies all 177 numeric claims against dataset
+├── check_paper_numbers.py      ← Recomputes 184 numeric claims from the dataset
 ├── esu_creative_workers_v2_6.csv  ← Primary dataset (V2.6)
-├── charts/                     ← Generated figures (33 static PNGs + 31 interactive Plotly)
+├── charts/                     ← Generated figures (static PNGs used in the paper + interactive Plotly versions)
 ├── chart_docs/                 ← Plain-language description of each figure
 └── validation/                 ← 200-entry validation review interfaces
 docs/
-└── index.html                  ← Built paper (auto-generated, do not edit)
+├── index.html                  ← Built paper (auto-generated, do not edit)
+└── figures/                    ← Figure PNGs copied by build_paper_html.py
 v1_paper.pdf                    ← V1 paper (Harvard Masterclass, 2025)
 ```
 
@@ -57,16 +58,16 @@ The paper uses a progressive-revelation structure: each section answers a questi
 | Section | Content |
 |---|---|
 | §1 Introduction | Historical context, Executed Renaissance, research question, political sensitivity |
-| §2 Prior Study | V1→V3.0 expansion, gap narrowing explained |
-| §3 Data and Methods | ESU source, classification protocol, validation |
-| §4 The Mortality Gap | Three core findings: 3.98-year gap, 22-year deportee deficit, internal transfer null |
-| §5 Who, When, Where | Patterns by profession, cohort, gender, geography, period |
-| §6 Statistical Robustness | OLS, PSM, Cox PH, time-varying, sensitivity, missing-worker bias |
-| §7 Discussion | Four mechanisms, causation caveats, historical interpretation |
-| §8 Limitations | 8 documented limitations |
-| §9 Conclusion | Conservative lower bound, future priorities |
-| Appendix A | 18 supplementary figures |
-| Appendix B | Full robustness tables and model specifications |
+| §2 Prior Study and Present Expansion | V1→V3.0 expansion, gap narrowing explained |
+| §3 Data and Methods | ESU source, inclusion/exclusion, classification protocol, validation, statistical methods |
+| §4 Results | 3.98-year migrant gap, 22-year deportee deficit, internal transfer null, subgroup patterns, sensitivity and robustness |
+| §5 Discussion | What the patterns establish, association vs causation, limitations, historical interpretation |
+| §6 Conclusion | Conservative lower bound, future priorities |
+| §7 Figure Index | Captions for main-body Figures 1–16 |
+| §8 AI Methodology Note | Models, stages, validation, database corrections |
+| §9 Bibliography | |
+| Appendix A | 17 supplementary figures (A1–A15, A17, A18) |
+| Appendix B | Robustness output files and model specifications |
 
 ---
 
@@ -79,7 +80,7 @@ python3 ukraine_v2/generate_analysis.py
 # Rebuild the paper HTML
 python3 ukraine_v2/build_paper_html.py
 
-# Verify all 177 numeric claims in the paper
+# Recompute the 184 numeric claims (values are kept in the script; update them when the paper changes)
 python3 ukraine_v2/check_paper_numbers.py
 ```
 
